@@ -2,6 +2,7 @@ package ui
 
 import (
 	"os"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"time"
@@ -70,6 +71,12 @@ func (u *UI) Run() {
 			os.WriteFile(os.TempDir()+"/tvtray-stacks.txt", buf[:n], 0o644)
 		}()
 	}
+	// Dev aid: a TvTray.stacks file next to the exe writes every goroutine's
+	// stack to TvTray.stacks.txt beside it every two seconds — the state of a
+	// hung copy, e.g. one whose tray icon stopped taking clicks.
+	if path := filepath.Join(config.ExeDir(), "TvTray.stacks"); fileExists(path) {
+		go u.dumpStacks(path + ".txt")
+	}
 	// Dev aid: TVTRAY_DEBUG_SHOW=panel|remote|settings opens that window
 	// at start so the UI can be screenshotted without tray clicks.
 	if what := os.Getenv("TVTRAY_DEBUG_SHOW"); what != "" {
@@ -90,6 +97,21 @@ func (u *UI) Run() {
 	app.Main() // blocks forever on Windows; windows run in goroutines
 }
 
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func (u *UI) dumpStacks(path string) {
+	defer crash.Guard(u.log, "stacks")
+	for {
+		time.Sleep(2 * time.Second)
+		buf := make([]byte, 4<<20)
+		n := runtime.Stack(buf, true)
+		os.WriteFile(path, buf[:n], 0o644)
+	}
+}
+
 // Quit stops the app.
 func (u *UI) Quit() { systray.Quit() }
 
@@ -100,6 +122,15 @@ func (u *UI) OpenSettings() { go u.popSettings() }
 
 func (u *UI) runTray() {
 	defer crash.Guard(u.log, "tray")
+	// The tray window is made and pumped by this goroutine, and a message
+	// loop only sees the queue of the thread it runs on. Go may move a
+	// goroutine to another thread after a blocking call — GetMessage blocks
+	// all the time — unless it is locked: unlocked, the loop ended up on a
+	// thread with no windows, waiting on an empty queue, and the icon took
+	// no clicks at all. (systray locks the main goroutine for the same
+	// reason; this loop is not run on it.)
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	systray.Run(u.onTrayReady, func() { exitProcess() })
 }
 

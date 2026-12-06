@@ -53,6 +53,17 @@ func main() {
 	runApp()
 }
 
+// devInstance makes a copy with a TvTray.dev file next to it a dev instance,
+// as TVTRAY_INSTANCE=dev does: a copy started from Explorer brings no
+// environment of its own, and a dev copy must never take the autostart key.
+func devInstance() {
+	if os.Getenv("TVTRAY_INSTANCE") == "" {
+		if _, err := os.Stat(filepath.Join(config.ExeDir(), "TvTray.dev")); err == nil {
+			os.Setenv("TVTRAY_INSTANCE", "dev")
+		}
+	}
+}
+
 // runApp is the tray application: config, controller, single instance, UI.
 func runApp() {
 	logw := openLog()
@@ -64,6 +75,7 @@ func runApp() {
 	}
 	setLanguage(store.Get().Language)
 
+	devInstance()
 	// A second launch just asks the running copy to open the settings.
 	var openSettings func()
 	primary, stop := singleinstance.Acquire(instanceID(), func() {
