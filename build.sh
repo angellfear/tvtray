@@ -11,9 +11,13 @@
 set -e
 cd "$(dirname "$0")"
 VERSION="${1:-0.0.0-dev}"
-if ! command -v "${CC%% *}" >/dev/null 2>&1 ||   # CC may carry flags ("zig cc -target …")
-  ! pkg-config --exists x11 xkbcommon xkbcommon-x11 x11-xcb xcursor xfixes egl; then
-  echo "Missing a C compiler or the X11/EGL development headers (see the apt/dnf line at the top of build.sh)" >&2
+CC="${CC:-cc}"   # may carry flags ("zig cc -target …")
+if ! command -v "${CC%% *}" >/dev/null 2>&1; then
+  echo "No C compiler ($CC): install gcc (see the apt/dnf line at the top of build.sh)" >&2
+  exit 1
+fi
+if ! pkg-config --exists x11 xkbcommon xkbcommon-x11 x11-xcb xcursor xfixes egl; then
+  echo "Missing the X11/EGL development headers (see the apt/dnf line at the top of build.sh)" >&2
   exit 1
 fi
 mkdir -p build
