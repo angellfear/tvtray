@@ -166,7 +166,7 @@ func (l label) with(f func(*label)) label {
 
 // layout draws the label using the shared material theme.
 func (l label) layout(gtx layout.Context) layout.Dimensions {
-	ls := material.Label(textMaterial, unit.Sp(float32(l.size)), l.text)
+	ls := material.Label(themeFor(gtx), unit.Sp(float32(l.size)), l.text)
 	ls.Color = l.col
 	ls.Alignment = l.align
 	ls.Font.Weight = l.weight

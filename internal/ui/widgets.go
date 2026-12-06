@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"sync"
 
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -15,7 +16,46 @@ import (
 	"gioui.org/widget/material"
 )
 
+// textMaterial is the theme of windows that have none of their own: the
+// installer, which runs with no other window beside it, and the tests.
 var textMaterial *material.Theme
+
+// themes gives each window a theme of its own, found by the op.Ops it draws
+// into. A theme's text shaper keeps its glyph cache in plain maps and is not
+// safe for concurrent use, and every window is drawn in a goroutine of its
+// own: with one theme for all, the panel and the settings shaping text at the
+// same moment killed the process (a fatal "concurrent map read and map
+// write" leaves no trace and cannot be caught).
+var (
+	themesMu sync.RWMutex
+	themes   = map[*op.Ops]*material.Theme{}
+)
+
+// themeFor returns the theme of the window that is being drawn in this context.
+func themeFor(gtx layout.Context) *material.Theme {
+	themesMu.RLock()
+	th := themes[gtx.Ops]
+	themesMu.RUnlock()
+	if th == nil {
+		return textMaterial
+	}
+	return th
+}
+
+// useTheme gives the window drawing into ops a theme of its own.
+func useTheme(ops *op.Ops) {
+	th := newMaterialTheme()
+	themesMu.Lock()
+	themes[ops] = th
+	themesMu.Unlock()
+}
+
+// dropTheme forgets a closed window's theme.
+func dropTheme(ops *op.Ops) {
+	themesMu.Lock()
+	delete(themes, ops)
+	themesMu.Unlock()
+}
 
 // invalidateHook re-renders all windows; ui.New sets it to UI.invalidateAll.
 // Widgets use it when their painted size changed and the next frame must be
@@ -383,7 +423,7 @@ func (e *entry) layout(gtx layout.Context) layout.Dimensions {
 	}
 	dims := layout.Inset{Top: padY, Bottom: padY, Left: padX, Right: padX}.
 		Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			ed := material.Editor(textMaterial, &e.Editor, e.hint)
+			ed := material.Editor(themeFor(gtx), &e.Editor, e.hint)
 			ed.Color = currentPal.text
 			ed.HintColor = currentPal.muted
 			ed.TextSize = unit.Sp(14)

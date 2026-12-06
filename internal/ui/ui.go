@@ -257,7 +257,9 @@ func (u *UI) runWindow(w *app.Window, opts []app.Option, onHWND func(uintptr), o
 	w.Option(opts...)
 	var hwnd uintptr
 	var fittedW, fittedH int
-	var ops op.Ops
+	ops := new(op.Ops)
+	useTheme(ops)
+	defer dropTheme(ops)
 	for {
 		e := w.Event()
 		switch e := e.(type) {
@@ -291,12 +293,12 @@ func (u *UI) runWindow(w *app.Window, opts []app.Option, onHWND func(uintptr), o
 					u.log.Info("frame begin", "size", e.Size)
 				}
 				ops.Reset()
-				gtx := app.NewContext(&ops, e)
+				gtx := app.NewContext(ops, e)
 				nw, nh := draw(gtx)
 				if os.Getenv("TVTRAY_DEBUG_FRAMES") != "" {
 					u.log.Info("frame drawn")
 				}
-				e.Frame(&ops)
+				e.Frame(ops)
 				if os.Getenv("TVTRAY_DEBUG_FRAMES") != "" {
 					u.log.Info("frame end")
 				}
