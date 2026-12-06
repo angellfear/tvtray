@@ -3,10 +3,11 @@
 package platform
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 // autostartFile is the XDG autostart entry shown by desktop environments.
@@ -47,8 +48,8 @@ func DisableAutostart() error {
 		return err
 	}
 	err = os.Remove(filepath.Join(dir, "autostart", autostartFile))
-	if err != nil && strings.Contains(err.Error(), "not exist") {
-		return nil
+	if err != nil && !errors.Is(err, fs.ErrNotExist) { // never enabled: nothing to remove
+		return err
 	}
-	return err
+	return nil
 }
