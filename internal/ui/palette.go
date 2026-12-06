@@ -131,4 +131,61 @@ func loadFonts() {
 	add("segoeuii.ttf", font.Font{Typeface: segoe, Style: font.Italic})
 	add("segoeuibi.ttf", font.Font{Typeface: segoe, Style: font.Italic, Weight: font.Bold})
 	add("seguisym.ttf", font.Font{Typeface: "Segoe UI Symbol"})
+	if len(fontFaces) == 0 {
+		loadSystemFonts()
+	}
+}
+
+// systemFonts are the families that stand in for Segoe UI on Linux, in the
+// order of preference: a family's regular, bold, italic and bold italic face,
+// then a monospace face for what the UI sets in Consolas. DejaVu Sans comes
+// first: it has every symbol the UI draws as text (◀ ▶ ▲ ▼ ✓ ↩ ⚙).
+var systemFonts = [][5]string{
+	{"dejavu/DejaVuSans.ttf", "dejavu/DejaVuSans-Bold.ttf", "dejavu/DejaVuSans-Oblique.ttf", "dejavu/DejaVuSans-BoldOblique.ttf", "dejavu/DejaVuSansMono.ttf"},
+	{"noto/NotoSans-Regular.ttf", "noto/NotoSans-Bold.ttf", "noto/NotoSans-Italic.ttf", "noto/NotoSans-BoldItalic.ttf", "noto/NotoSansMono-Regular.ttf"},
+	{"liberation/LiberationSans-Regular.ttf", "liberation/LiberationSans-Bold.ttf", "liberation/LiberationSans-Italic.ttf", "liberation/LiberationSans-BoldItalic.ttf", "liberation/LiberationMono-Regular.ttf"},
+}
+
+// loadSystemFonts registers the first family whose files it finds. The UI
+// asks for the typefaces "Segoe UI" and "Consolas" everywhere; these are
+// registered under those names, and the whole UI takes the system's own
+// fonts. Without any of them the shaper falls back to the Go fonts, which
+// cover Cyrillic too.
+func loadSystemFonts() {
+	for _, dir := range []string{"/usr/share/fonts", "/usr/local/share/fonts"} {
+		for _, fam := range systemFonts {
+			dir := filepath.Join(dir, "truetype", filepath.Dir(fam[0]))
+			if faces, ok := readFaces(dir, fam); ok {
+				fontFaces = append(fontFaces, faces...)
+				return
+			}
+		}
+	}
+}
+
+// readFaces parses a family under the typefaces the UI asks for; false when
+// any of its files is missing or unreadable.
+func readFaces(dir string, fam [5]string) (faces []text.FontFace, ok bool) {
+	for i, name := range fam {
+		b, err := os.ReadFile(filepath.Join(dir, filepath.Base(name)))
+		if err != nil {
+			return nil, false
+		}
+		parsed, err := opentype.Parse(b)
+		if err != nil {
+			return nil, false
+		}
+		f := font.Font{Typeface: "Segoe UI"}
+		if i == 4 {
+			f.Typeface = "Consolas"
+		}
+		if i == 1 || i == 3 {
+			f.Weight = font.Bold
+		}
+		if i == 2 || i == 3 {
+			f.Style = font.Italic
+		}
+		faces = append(faces, text.FontFace{Font: f, Face: parsed})
+	}
+	return faces, true
 }

@@ -35,6 +35,7 @@ type UI struct {
 	mu         sync.Mutex
 	panelW     *app.Window // the panel window (nil until the first click on the tray icon)
 	panel      *panelState // its state, as long as it lives
+	panelGone  time.Time   // when the panel window last closed itself (see popPanel)
 	setW       *app.Window
 	setHWND    uintptr // settings window native handle (popover anchoring)
 	remotes    map[string]*app.Window
@@ -136,8 +137,13 @@ func (u *UI) runTray() {
 
 func (u *UI) onTrayReady() {
 	// Windows LoadImage only reads .ico containers (fyne systray writes the
-	// bytes to a temp file and loads it), so pass ICO, not raw PNG.
-	systray.SetIcon(icon.ICO(32))
+	// bytes to a temp file and loads it), so pass ICO, not raw PNG; the
+	// other systems' trays take a PNG.
+	if runtime.GOOS == "windows" {
+		systray.SetIcon(icon.ICO(32))
+	} else {
+		systray.SetIcon(icon.PNG(32, true))
+	}
 	systray.SetTitle("TvTray")
 	systray.SetTooltip("TvTray")
 	systray.SetOnTapped(func() { go u.popPanel() })
@@ -215,6 +221,13 @@ func (u *UI) unregisterWindow(w *app.Window) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.panelW == w {
+		if u.panel != nil {
+			// A panel that closed itself must not be reopened by the very
+			// click that took its focus (see popPanel).
+			u.panel.mu.Lock()
+			u.panelGone = u.panel.hiddenAt
+			u.panel.mu.Unlock()
+		}
 		u.panelW, u.panel = nil, nil
 	}
 	if u.setW == w {

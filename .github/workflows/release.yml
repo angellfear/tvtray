@@ -42,8 +42,10 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      # Pure Go (Gio UI, X11 backend): no build-time dependencies.
-      - run: go vet ./...
+      # The Gio UI's X11 and EGL code is C, so building needs the development
+      # headers; the binary itself needs only the ordinary runtime libraries.
+      - run: sudo apt-get update && sudo apt-get install -y gcc pkg-config libx11-dev libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libxcursor-dev libxfixes-dev libegl1-mesa-dev
+      - run: go vet -tags "nowayland,novulkan" ./...
       - name: Build
         run: |
           sh build.sh "${VERSION#v}"
@@ -81,7 +83,7 @@ jobs:
             echo "## Установка"
             echo "**Windows:** скачайте \`TvTray.exe\` и запустите — он предложит установиться или работать без установки."
             echo
-            echo "**Linux:** нужны OpenGL и X11/Wayland (есть на любом десктопе; на минимуме — \`sudo apt install libgl1\`). Распакуйте \`tvtray-linux-amd64.tar.gz\` и запустите \`./tvtray\`. Для иконки в трее в GNOME нужно расширение AppIndicator."
+            echo "**Linux:** нужны X11 и EGL — на любом десктопе уже есть (на Wayland — через XWayland); на минимуме — \`sudo apt install libx11-6 libegl1 libgles2\`. Распакуйте \`tvtray-linux-amd64.tar.gz\` и запустите \`./tvtray\`. Для иконки в трее в GNOME нужно расширение AppIndicator."
             echo
             echo "## SHA-256"
             echo '```'

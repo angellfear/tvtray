@@ -222,12 +222,19 @@ const hideMemory = 400 * time.Millisecond
 // a click on an open one closes it. As in the web version, the window is
 // made once and then shown and hidden, whole: opening it again is at once.
 // (A window made anew for every click got the taskbar to show a button for
-// it, and was long to come up in front.)
+// it, and was long to come up in front.) Where Windows hides it there is
+// nothing to hide it by: on other systems every click makes a new window.
 func (u *UI) popPanel() {
 	u.mu.Lock()
-	st := u.panel
+	st, gone := u.panel, u.panelGone
 	u.mu.Unlock()
-	if st != nil {
+	switch {
+	case st == nil && time.Since(gone) < hideMemory:
+		// Where the panel is closed rather than hidden (any OS but Windows)
+		// the window is gone by now: it lost the focus to this very click on
+		// the tray icon, and must not open again at once.
+		return
+	case st != nil:
 		u.togglePanel(st)
 		return
 	}
@@ -267,7 +274,7 @@ func (u *UI) togglePanel(s *panelState) {
 	justHid := time.Since(s.hiddenAt) < hideMemory
 	s.mu.Unlock()
 	switch {
-	case hwnd == 0:
+	case hwnd == 0 && platform.HasWindowPlacement():
 		// still being made: it shows itself
 	case open:
 		s.hide(false)
@@ -326,6 +333,13 @@ func (s *panelState) hide(self bool) {
 	}
 	hwnd := s.hwnd
 	s.mu.Unlock()
+	if !platform.HasWindowPlacement() {
+		// No handle to hide it by, and gio cannot show a hidden window
+		// again either: the panel is closed, and the next click makes a
+		// new one.
+		closeWindow(s.w)
+		return
+	}
 	if hwnd == 0 {
 		return
 	}

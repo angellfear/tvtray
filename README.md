@@ -26,7 +26,7 @@
 
 Скачайте `tvtray-linux-amd64.tar.gz`, распакуйте и запустите `./tvtray` — установщик положит программу в `~/.local/share/tvtray` (без root) и добавит её в меню приложений.
 
-- Нужны X11 и EGL (OpenGL) — на любом десктопе уже есть; на минималистичных системах: `sudo apt install libx11-6 libegl1` (Debian 12+/Ubuntu 22.04+). Сборка — чистый Go, без CGO.
+- Нужны X11 и EGL (OpenGL ES) — на любом десктопе уже есть; на Wayland программа работает через XWayland. На минималистичных системах: `sudo apt install libx11-6 libx11-xcb1 libxcursor1 libxfixes3 libxkbcommon0 libxkbcommon-x11-0 libegl1 libgles2` (Debian 12+/Ubuntu 22.04+).
 - Иконка в трее работает через StatusNotifierItem: KDE, XFCE, Cinnamon — сразу; GNOME — с расширением [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/).
 - Гашение дисплея определяется так: GNOME — точно (Mutter), X11 — по DPMS (нужен `xset`, пакет `x11-xserver-utils`), иначе — по включению хранителя экрана (KDE и др.). Сон — через logind.
 
@@ -52,21 +52,21 @@
 
 ## Сборка
 
-Нужен только Go 1.26+ — интерфейс на Gio, чистый Go без CGO, без WebView и без системных рантаймов.
+На Windows нужен только Go 1.26+ — интерфейс на Gio, чистый Go без CGO, без WebView и без системных рантаймов. На Linux код Gio для X11 и EGL написан на C, поэтому для сборки нужны компилятор C, pkg-config и заголовки X11/EGL: `sudo apt install gcc pkg-config libx11-dev libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libxcursor-dev libxfixes-dev libegl1-mesa-dev`.
 
 ```powershell
 .\build.ps1 -Version 1.2.3   # Windows: build\TvTray.exe (один файл, ничего ставить не нужно)
 ```
 
 ```sh
-sh build.sh 1.2.3            # Linux: build/tvtray (X11-бэкенд, без сборочных зависимостей)
+sh build.sh 1.2.3            # Linux: build/tvtray (X11 + EGL, нужен компилятор C)
 ```
 
 Диагностика из консоли: `go run . --scan`. Отладка рядом с установленной копией: `TVTRAY_INSTANCE=dev` (отдельный экземпляр).
 
 **Релиз:** `git tag v1.2.3 && git push origin v1.2.3` — GitHub Actions соберёт Windows- и Linux-версии и опубликует релиз (или Actions → Release → Run workflow).
 
-Код на Gio (нативный рендер без WebView и без CGO на всех ОС); всё ОС-зависимое — в `internal/platform`.
+Код на Gio (нативный рендер без WebView, без CGO на Windows); всё ОС-зависимое — в `internal/platform`.
 
 ## Пресеты
 
