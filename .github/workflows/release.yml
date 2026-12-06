@@ -25,6 +25,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+      # Pure Go (Gio UI): no gcc, no CGO, no WebView2.
       - run: go vet ./...
       - name: Build
         shell: pwsh
@@ -41,9 +42,8 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Dependencies
-        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
-      - run: go vet -tags gtk3 ./...
+      # Pure Go (Gio UI, X11 backend): no build-time dependencies.
+      - run: go vet ./...
       - name: Build
         run: |
           sh build.sh "${VERSION#v}"
@@ -81,7 +81,7 @@ jobs:
             echo "## Установка"
             echo "**Windows:** скачайте \`TvTray.exe\` и запустите — он предложит установиться или работать без установки."
             echo
-            echo "**Linux:** нужны GTK 3 и WebKit2GTK 4.1 (\`sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0\`). Распакуйте \`tvtray-linux-amd64.tar.gz\` и запустите \`./tvtray\`. Для иконки в трее в GNOME нужно расширение AppIndicator."
+            echo "**Linux:** нужны OpenGL и X11/Wayland (есть на любом десктопе; на минимуме — \`sudo apt install libgl1\`). Распакуйте \`tvtray-linux-amd64.tar.gz\` и запустите \`./tvtray\`. Для иконки в трее в GNOME нужно расширение AppIndicator."
             echo
             echo "## SHA-256"
             echo '```'

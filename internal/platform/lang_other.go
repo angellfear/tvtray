@@ -4,12 +4,13 @@ package platform
 
 import "os"
 
-// SystemLanguage returns the locale from the environment (e.g. "de_DE.UTF-8").
+// SystemLanguage reads the environment locale ("ru_RU" etc.), or "" when
+// unavailable.
 func SystemLanguage() string {
-	for _, k := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
-		if v := os.Getenv(k); v != "" {
-			return v
+	for _, v := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
+		if s := os.Getenv(v); s != "" {
+			return s
 		}
 	}
-	return "en"
+	return ""
 }

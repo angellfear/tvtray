@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -159,3 +160,69 @@ func KillOthers(path string) {
 		windows.CloseHandle(h)
 	}
 }
+
+// BrowseFolder shows the shell folder picker and returns the chosen path
+// ("" when cancelled). Modal to hwnd when it is non-zero.
+func BrowseFolder(title, startDir string) (string, error) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	procOle32.Call(0)
+
+	titlePtr, err := syscall.UTF16PtrFromString(title)
+	if err != nil {
+		return "", err
+	}
+	var bi browseInfoW
+	bi.title = uintptr(unsafe.Pointer(titlePtr))
+	if startDir != "" {
+		if p, e := syscall.UTF16PtrFromString(startDir); e == nil {
+			bi.callback = syscall.NewCallback(browseCallback)
+			bi.lParam = uintptr(unsafe.Pointer(p))
+		}
+	}
+	pidl, _, _ := procSHBrowseForFolder.Call(uintptr(unsafe.Pointer(&bi)))
+	if pidl == 0 {
+		return "", nil // cancelled
+	}
+	defer procCoTaskMemFree.Call(pidl)
+	var buf [32768]uint16
+	r, _, _ := procSHGetPathFromIDList.Call(pidl, uintptr(unsafe.Pointer(&buf[0])))
+	if r == 0 {
+		return "", nil
+	}
+	return syscall.UTF16ToString(buf[:]), nil
+}
+
+// browseCallback pre-selects startDir in the folder dialog.
+func browseCallback(hwnd uintptr, msg uint32, lParam, lpData uintptr) uintptr {
+	const BFFM_SETSELECTIONW = 0x466 // WM_USER + 102
+	switch msg {
+	case 1: // BFFM_INITIALIZED
+		procSendMessageW.Call(hwnd, BFFM_SETSELECTIONW, 1, lpData)
+	}
+	return 0
+}
+
+type browseInfoW struct {
+	hwndOwner   uintptr
+	pidlRoot    uintptr
+	displayName uintptr
+	title       uintptr
+	flags       uint32
+	callback    uintptr
+	lParam      uintptr
+	image       int32
+}
+
+var (
+	procOle32               = ole32DLL.NewProc("CoInitialize")
+	procSHBrowseForFolder   = shell32DLL.NewProc("SHBrowseForFolderW")
+	procSHGetPathFromIDList = shell32DLL.NewProc("SHGetPathFromIDListW")
+	procCoTaskMemFree       = ole32DLL.NewProc("CoTaskMemFree")
+	procSendMessageW        = user32.NewProc("SendMessageW")
+)
+
+var (
+	ole32DLL   = syscall.NewLazyDLL("ole32.dll")
+	shell32DLL = syscall.NewLazyDLL("shell32.dll")
+)

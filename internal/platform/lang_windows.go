@@ -1,12 +1,27 @@
+//go:build windows
+
 package platform
 
-import "golang.org/x/sys/windows"
+import "syscall"
 
-// SystemLanguage returns the Windows UI language as a BCP-47 tag (e.g. "de-DE").
+var procGetUserDefaultUILanguage = kernel32.NewProc("GetUserDefaultUILanguage")
+
+// SystemLanguage returns the user UI language as a BCP-ish code ("ru", "en",
+// "de-DE"), or "" when unavailable.
 func SystemLanguage() string {
-	langs, err := windows.GetUserPreferredUILanguages(windows.MUI_LANGUAGE_NAME)
-	if err != nil || len(langs) == 0 {
+	r, _, _ := procGetUserDefaultUILanguage.Call()
+	if r == 0 {
+		return ""
+	}
+	lang := uint16(r) & 0x3ff // primary language id
+	switch lang {
+	case 0x19: // Russian
+		return "ru"
+	case 0x07: // German
+		return "de"
+	default:
 		return "en"
 	}
-	return langs[0]
 }
+
+var kernel32 = syscall.NewLazyDLL("kernel32.dll")

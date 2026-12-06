@@ -51,6 +51,9 @@ func Files(dir string, autostart bool, lang string) error {
 		st, _ := config.Load(ini)
 		st.Update(func(c *config.Config) { c.Autostart = autostart; c.Language = lang })
 	}
+	// Best-effort: dumps only work with the elevated Program Files install;
+	// failing this must not fail the install itself.
+	_ = platform.EnableCrashDumps(ExeName())
 	return platform.GrantUsersWrite(dir)
 }
 
@@ -108,9 +111,11 @@ func errorFile(dir string) string {
 	return filepath.Join(os.TempDir(), "tvtray-install-"+strings.NewReplacer(`\`, "_", "/", "_", ":", "_").Replace(dir)+".err")
 }
 
-// Uninstall removes the shortcut and the install folder (after exit).
+// Uninstall removes the shortcut, the crash-dump registration and the install
+// folder (after exit).
 func Uninstall() error {
 	platform.RemoveShortcut()
+	_ = platform.DisableCrashDumps(ExeName())
 	return platform.RemoveDirAfterExit(config.ExeDir())
 }
 

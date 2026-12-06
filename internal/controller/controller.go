@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"tvtray/internal/config"
+	"tvtray/internal/crash"
 	"tvtray/internal/i18n"
 	"tvtray/internal/platform"
 	"tvtray/internal/samsung"
@@ -87,6 +88,14 @@ func (c *Controller) Online(mac string) bool {
 	return c.online[mac]
 }
 
+// BacklightRunning reports whether a backlight macro is under way for the
+// TV, including targets queued behind the running one.
+func (c *Controller) BacklightRunning(mac string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.blRunning[mac]
+}
+
 func (c *Controller) setOnline(mac string, on bool) {
 	c.mu.Lock()
 	prev, known := c.online[mac]
@@ -106,7 +115,10 @@ func (c *Controller) Run(ctx context.Context) {
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
 	for {
-		c.poll()
+		func() {
+			defer crash.Guard(c.log, "poll")
+			c.poll()
+		}()
 		select {
 		case <-ctx.Done():
 			return
@@ -117,6 +129,7 @@ func (c *Controller) Run(ctx context.Context) {
 
 // Poll checks all TVs right now.
 func (c *Controller) poll() {
+	defer crash.Guard(c.log, "poll")
 	cfg := c.store.Get()
 	var arp samsung.ARP
 	for _, tv := range cfg.TVs {
@@ -149,6 +162,7 @@ func (c *Controller) Refresh() { go c.poll() }
 
 // HandlePower is the platform.PowerHandler.
 func (c *Controller) HandlePower(ev platform.PowerEvent) {
+	defer crash.Guard(c.log, "HandlePower")
 	cfg := c.store.Get()
 	c.log.Info("power event", "event", ev.String())
 	switch ev {
@@ -198,6 +212,7 @@ func (c *Controller) forLinked(fn func(tv config.TV)) {
 // turnOff sends KEY_POWER only when the TV is on: on a TV in network
 // standby the same key would switch it on.
 func (c *Controller) turnOff(tv config.TV, timeout time.Duration) {
+	defer crash.Guard(c.log, "turnOff")
 	c.stopWaking(tv.MAC)
 	if !samsung.Alive(tv.IP) {
 		return
@@ -222,6 +237,7 @@ func (c *Controller) stopWaking(mac string) {
 
 // TurnOn sends Wake-on-LAN until the TV answers or the timeout expires.
 func (c *Controller) TurnOn(mac string) error {
+	defer crash.Guard(c.log, "TurnOn")
 	tv, err := c.tv(mac)
 	if err != nil {
 		return err
@@ -270,6 +286,7 @@ func (c *Controller) TurnOn(mac string) error {
 
 // TogglePower turns the TV off if it is on, otherwise wakes it.
 func (c *Controller) TogglePower(mac string) error {
+	defer crash.Guard(c.log, "TogglePower")
 	tv, err := c.tv(mac)
 	if err != nil {
 		return err
@@ -284,6 +301,7 @@ func (c *Controller) TogglePower(mac string) error {
 // ---- keys & volume ---------------------------------------------------------
 
 func (c *Controller) Key(mac, key string) error {
+	defer crash.Guard(c.log, "Key")
 	tv, err := c.tv(mac)
 	if err != nil {
 		return err
@@ -295,6 +313,7 @@ func (c *Controller) Key(mac, key string) error {
 
 // Volume returns the current volume, or -1 if unknown.
 func (c *Controller) Volume(mac string) (int, error) {
+	defer crash.Guard(c.log, "Volume")
 	tv, err := c.tv(mac)
 	if err != nil {
 		return -1, err
@@ -306,6 +325,7 @@ func (c *Controller) Volume(mac string) (int, error) {
 }
 
 func (c *Controller) SetVolume(mac string, v int) error {
+	defer crash.Guard(c.log, "SetVolume")
 	tv, err := c.tv(mac)
 	if err != nil {
 		return err
@@ -349,6 +369,7 @@ func (c *Controller) SetVolume(mac string, v int) error {
 // SetBacklight queues a backlight change. Calls made while a macro is running
 // are coalesced: only the latest target is applied afterwards.
 func (c *Controller) SetBacklight(mac string, v int, resync bool) error {
+	defer crash.Guard(c.log, "SetBacklight")
 	tv, err := c.tv(mac)
 	if err != nil {
 		return err
@@ -371,6 +392,7 @@ func (c *Controller) SetBacklight(mac string, v int, resync bool) error {
 }
 
 func (c *Controller) backlightWorker(mac string) {
+	defer crash.Guard(c.log, "backlightWorker")
 	for {
 		c.mu.Lock()
 		target, ok := c.blTarget[mac]
@@ -395,6 +417,9 @@ func (c *Controller) backlightWorker(mac string) {
 				st.pending, st.retryAt = true, time.Now().Add(time.Minute)
 			}
 			c.mu.Unlock()
+			// The panel shows the dragged level until a macro is over; a
+			// failed one must report its end too, or that level sticks.
+			c.changed()
 			continue
 		}
 		c.store.UpdateTV(mac, func(t *config.TV) { t.Backlight.Current = target })
@@ -480,6 +505,7 @@ func backlightSequence(b config.Backlight, target int) []samsung.Key {
 
 // TestKeys sends a raw sequence with the menu pause (calibration helper).
 func (c *Controller) TestKeys(mac string, keys []config.Step) error {
+	defer crash.Guard(c.log, "TestKeys")
 	tv, err := c.tv(mac)
 	if err != nil {
 		return err
@@ -546,6 +572,7 @@ func desiredBacklight(b config.Backlight, now time.Time) (value int, at string, 
 // on never sends anything by itself, and a manual change lasts until the
 // next point.
 func (c *Controller) applyTimeBacklight(cfg config.Config) {
+	defer crash.Guard(c.log, "applyTimeBacklight")
 	for _, d := range c.scheduleDue(cfg, time.Now()) {
 		c.log.Info("scheduled backlight", "tv", d.name, "point", d.at, "value", d.value)
 		c.SetBacklight(d.mac, d.value, false)

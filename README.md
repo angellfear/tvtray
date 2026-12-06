@@ -26,7 +26,7 @@
 
 Скачайте `tvtray-linux-amd64.tar.gz`, распакуйте и запустите `./tvtray` — установщик положит программу в `~/.local/share/tvtray` (без root) и добавит её в меню приложений.
 
-- Нужны GTK 3 и WebKit2GTK 4.1: `sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0` (Debian 12+/Ubuntu 22.04+), `sudo dnf install gtk3 webkit2gtk4.1` (Fedora).
+- Нужны X11 и EGL (OpenGL) — на любом десктопе уже есть; на минималистичных системах: `sudo apt install libx11-6 libegl1` (Debian 12+/Ubuntu 22.04+). Сборка — чистый Go, без CGO.
 - Иконка в трее работает через StatusNotifierItem: KDE, XFCE, Cinnamon — сразу; GNOME — с расширением [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/).
 - Гашение дисплея определяется так: GNOME — точно (Mutter), X11 — по DPMS (нужен `xset`, пакет `x11-xserver-utils`), иначе — по включению хранителя экрана (KDE и др.). Сон — через logind.
 
@@ -52,21 +52,21 @@
 
 ## Сборка
 
-Нужен Go 1.26+.
+Нужен только Go 1.26+ — интерфейс на Gio, чистый Go без CGO, без WebView и без системных рантаймов.
 
 ```powershell
-.\build.ps1 -Version 1.2.3   # Windows: build\TvTray.exe (CGO не требуется)
+.\build.ps1 -Version 1.2.3   # Windows: build\TvTray.exe (один файл, ничего ставить не нужно)
 ```
 
 ```sh
-sh build.sh 1.2.3            # Linux: build/tvtray (нужны libgtk-3-dev и libwebkit2gtk-4.1-dev)
+sh build.sh 1.2.3            # Linux: build/tvtray (X11-бэкенд, без сборочных зависимостей)
 ```
 
-Диагностика из консоли: `go run . --scan`. Отладка рядом с установленной копией: `TVTRAY_INSTANCE=dev` (отдельный экземпляр) и `TVTRAY_DEVTOOLS=9333` (DevTools WebView2).
+Диагностика из консоли: `go run . --scan`. Отладка рядом с установленной копией: `TVTRAY_INSTANCE=dev` (отдельный экземпляр).
 
 **Релиз:** `git tag v1.2.3 && git push origin v1.2.3` — GitHub Actions соберёт Windows- и Linux-версии и опубликует релиз (или Actions → Release → Run workflow).
 
-Код на Wails v3 (WebView2 на Windows, WebKitGTK на Linux); всё ОС-зависимое — в `internal/platform`.
+Код на Gio (нативный рендер без WebView и без CGO на всех ОС); всё ОС-зависимое — в `internal/platform`.
 
 ## Пресеты
 
